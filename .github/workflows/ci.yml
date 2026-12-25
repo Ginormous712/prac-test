@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  task3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: task3
+    env:
+      DB_USER: task3_app
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: task3/requirements.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Generate test secrets
+        run: |
+          {
+            echo "MSSQL_SA_PASSWORD=Ci1-$(openssl rand -hex 16)"
+            echo "DB_PASSWORD=Ci2-$(openssl rand -hex 16)"
+            echo "JWT_SECRET=$(openssl rand -hex 32)"
+          } >> "$GITHUB_ENV"
+
+      - name: Start SQL Server
+        run: bash ../.github/scripts/start-mssql.sh
+
+      - name: Create database
+        run: |
+          bash ../.github/scripts/sqlcmd.sh -b -Q "CREATE DATABASE Task3"
+          bash ../.github/scripts/sqlcmd.sh -d Task3 -b -v DB_USER="$DB_USER" DB_PASSWORD="$DB_PASSWORD" -i /dev/stdin < schema.sql
+
+      - name: Run tests
+        run: pytest -v
+
+  sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Generate test secrets
+        run: echo "MSSQL_SA_PASSWORD=Ci1-$(openssl rand -hex 16)" >> "$GITHUB_ENV"
+
+      - name: Start SQL Server
+        run: bash .github/scripts/start-mssql.sh
+
+      - name: "Task 1: deploy"
+        run: |
+          bash .github/scripts/sqlcmd.sh -b -Q "CREATE DATABASE Task1"
+          bash .github/scripts/sqlcmd.sh -d Task1 -b -i /dev/stdin < task1/schema.sql
+          bash .github/scripts/sqlcmd.sh -d Task1 -b -i /dev/stdin < task1/report.sql
+
+      - name: "Task 1: tests"
+        run: bash .github/scripts/sqlcmd.sh -d Task1 -b -W -i /dev/stdin < task1/tests.sql
+
+      # transfer.sql без -b: приклади в ньому навмисно завершуються помилкою
+      - name: "Task 2: deploy"
+        run: |
+          bash .github/scripts/sqlcmd.sh -b -Q "CREATE DATABASE Task2"
+          bash .github/scripts/sqlcmd.sh -d Task2 -b -i /dev/stdin < task2/schema.sql
+          bash .github/scripts/sqlcmd.sh -d Task2 -W -i /dev/stdin < task2/transfer.sql
+
+      - name: "Task 2: tests"
+        run: bash .github/scripts/sqlcmd.sh -d Task2 -b -W -i /dev/stdin < task2/tests.sql

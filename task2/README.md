@@ -8,6 +8,7 @@
 |---|---|
 | `schema.sql` | Таблиці та тестові дані |
 | `transfer.sql` | Процедура та приклади викликів |
+| `tests.sql` | Перевірки переказу, ідемпотентності та помилок |
 
 ## Логіка
 
@@ -74,6 +75,7 @@ alias sqlcmd='/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C'
 sqlcmd -Q "CREATE DATABASE Task2"
 sqlcmd -d Task2 -b -i schema.sql
 sqlcmd -d Task2 -W -i transfer.sql
+sqlcmd -d Task2 -b -W -i tests.sql
 ```
 
 `docker compose down` видаляє контейнер разом із базою.
@@ -86,6 +88,7 @@ sqlcmd -d Task2 -W -i transfer.sql
 sqlcmd -S localhost -E -Q "CREATE DATABASE Task2"
 sqlcmd -S localhost -E -d Task2 -f 65001 -b -i schema.sql
 sqlcmd -S localhost -E -d Task2 -f 65001 -W -i transfer.sql
+sqlcmd -S localhost -E -d Task2 -f 65001 -b -W -i tests.sql
 ```
 
 Для SQL-автентифікації замість `-E` вказати `-U <користувач>`; для самопідписаного сертифіката додати `-C`.
@@ -124,6 +127,10 @@ sqlcmd -S localhost -E -d Task2 -f 65001 -W -i transfer.sql
 
 - Залишки враховують перекази, виконані після першого запуску `transfer.sql`.
 - Після `TransferId` 2 іде 10002: під час перезапуску SQL Server може пропустити зарезервований діапазон `IDENTITY` (для `bigint` — 10 000 значень). Це штатна поведінка, записи не втрачено.
+
+### Тести
+
+`tests.sql` створює власні рахунки 901 і 902 та видаляє їх після перевірок. Для кожної перевірки виводиться `PASS` або `FAIL`; якщо є хоча б один `FAIL`, скрипт завершується помилкою 50100.
 
 ## Демонстрація роботи
 

@@ -1,5 +1,7 @@
 # Тестове завдання: T-SQL та Python / FastAPI
 
+[![CI](https://github.com/Ginormous712/prac-test/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Ginormous712/prac-test/actions/workflows/ci.yml)
+
 Практичне завдання на роботу з MS SQL Server, транзакціями та розробку захищеного API. Кожне завдання виконано в окремій гілці.
 
 Технічне завдання: [docs/bank_test_uk_no_grades.docx](docs/bank_test_uk_no_grades.docx)
