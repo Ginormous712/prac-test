@@ -1,10 +1,12 @@
 SET QUOTED_IDENTIFIER ON;
 GO
 
-SET NOCOUNT ON;
+SET NOCOUNT, XACT_ABORT ON;
 
 DECLARE @Results TABLE (Test nvarchar(100), Passed bit);
 DECLARE @Key uniqueidentifier = NEWID();
+DECLARE @From int = (SELECT ISNULL(MAX(AccountId), 0) + 1 FROM dbo.Accounts);
+DECLARE @To int = @From + 1;
 
 CREATE TABLE #Calls (
     CallId int IDENTITY,
@@ -14,17 +16,14 @@ CREATE TABLE #Calls (
     IsReplay bit
 );
 
-DELETE FROM dbo.Transfers WHERE FromAccountId IN (901, 902);
-DELETE FROM dbo.Accounts WHERE AccountId IN (901, 902);
-
 INSERT INTO dbo.Accounts (AccountId, Currency, Balance, IsActive)
-VALUES (901, 'UAH', 1000.00, 1), (902, 'UAH', 500.00, 1);
+VALUES (@From, 'UAH', 1000.00, 1), (@To, 'UAH', 500.00, 1);
 
 INSERT INTO #Calls (TransferId, FromBalance, ToBalance, IsReplay)
-EXEC dbo.TransferFunds 901, 902, 100.00, @Key;
+EXEC dbo.TransferFunds @From, @To, 100.00, @Key;
 
 INSERT INTO #Calls (TransferId, FromBalance, ToBalance, IsReplay)
-EXEC dbo.TransferFunds 901, 902, 100.00, @Key;
+EXEC dbo.TransferFunds @From, @To, 100.00, @Key;
 
 INSERT INTO @Results
 SELECT N'Успішний переказ: IsReplay = 0, залишки 900.00 і 600.00',
@@ -39,7 +38,7 @@ SELECT N'Повтор із тим самим ключем: IsReplay = 1, той 
     ), 1, 0);
 
 BEGIN TRY
-    EXEC dbo.TransferFunds 901, 902, 5000.00;
+    EXEC dbo.TransferFunds @From, @To, 5000.00;
     INSERT INTO @Results VALUES (N'THROW 50007: недостатньо коштів', 0);
 END TRY
 BEGIN CATCH
@@ -47,7 +46,7 @@ BEGIN CATCH
 END CATCH;
 
 BEGIN TRY
-    EXEC dbo.TransferFunds 901, 902, 0;
+    EXEC dbo.TransferFunds @From, @To, 0;
     INSERT INTO @Results VALUES (N'THROW 50003: нульова сума', 0);
 END TRY
 BEGIN CATCH
@@ -55,7 +54,7 @@ BEGIN CATCH
 END CATCH;
 
 BEGIN TRY
-    EXEC dbo.TransferFunds 901, 902, -100.00;
+    EXEC dbo.TransferFunds @From, @To, -100.00;
     INSERT INTO @Results VALUES (N'THROW 50003: від''ємна сума', 0);
 END TRY
 BEGIN CATCH
@@ -63,7 +62,7 @@ BEGIN CATCH
 END CATCH;
 
 BEGIN TRY
-    EXEC dbo.TransferFunds 901, 901, 100.00;
+    EXEC dbo.TransferFunds @From, @From, 100.00;
     INSERT INTO @Results VALUES (N'THROW 50002: переказ самому собі', 0);
 END TRY
 BEGIN CATCH
@@ -72,12 +71,13 @@ END CATCH;
 
 INSERT INTO @Results
 SELECT N'Кошти переміщено один раз, у журналі один запис',
-    IIF((SELECT Balance FROM dbo.Accounts WHERE AccountId = 901) = 900.00
-        AND (SELECT Balance FROM dbo.Accounts WHERE AccountId = 902) = 600.00
-        AND (SELECT COUNT(*) FROM dbo.Transfers WHERE FromAccountId IN (901, 902)) = 1, 1, 0);
+    IIF((SELECT Balance FROM dbo.Accounts WHERE AccountId = @From) = 900.00
+        AND (SELECT Balance FROM dbo.Accounts WHERE AccountId = @To) = 600.00
+        AND (SELECT COUNT(*) FROM dbo.Transfers WHERE FromAccountId IN (@From, @To)) = 1, 1, 0);
 
-DELETE FROM dbo.Transfers WHERE FromAccountId IN (901, 902);
-DELETE FROM dbo.Accounts WHERE AccountId IN (901, 902);
+DELETE FROM dbo.Transfers
+WHERE FromAccountId IN (@From, @To) OR ToAccountId IN (@From, @To);
+DELETE FROM dbo.Accounts WHERE AccountId IN (@From, @To);
 DROP TABLE #Calls;
 
 SELECT Test, IIF(Passed = 1, 'PASS', 'FAIL') AS Result
