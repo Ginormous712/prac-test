@@ -1,11 +1,16 @@
 # Завдання 3. Захищений API
 
-Сервіс на FastAPI з OAuth 2.0 (Password flow) і JWT. Користувачі та права зберігаються в MS SQL Server.
+Сервіс на FastAPI з OAuth 2.0 (Password flow) і JWT. Надає доступ до двох незалежних API залежно від прав користувача. Користувачі та права зберігаються в MS SQL Server.
 
-- `app/` — код: `main.py`, `config.py`, `db.py`, `auth.py`, `schemas.py`, `routes/`
-- `schema.sql` — таблиці, тестові користувачі, обліковий запис застосунку в БД
-- `tests/` — автотести
-- `.env.example` — приклад конфігурації
+## Структура
+
+| Шлях | Призначення |
+|---|---|
+| `app/` | Код сервісу: `main.py`, `config.py`, `db.py`, `auth.py`, `schemas.py`, `routes/` |
+| `schema.sql` | Таблиці, тестові користувачі, обліковий запис застосунку в БД |
+| `tests/` | Автотести |
+| `requirements.txt` | Залежності |
+| `.env.example` | Приклад конфігурації без секретів |
 
 ## Ендпоїнти
 
@@ -17,7 +22,7 @@
 
 Дані обох API демонстраційні, задані в коді.
 
-## Доступ
+## Логіка
 
 - Паролі зберігаються як хеші Argon2.
 - У токені є лише логін і термін дії. Права читаються з БД під час кожного запиту, тому їх відкликання або блокування користувача діє одразу.
@@ -43,15 +48,20 @@
 
 Лише для локальної перевірки.
 
-## Налаштування
+## Запуск
 
 Потрібні Python 3.11+ і Docker.
+
+### 1. Конфігурація
 
 1. Скопіювати `.env.example` у `.env` у корені репозиторію і задати `MSSQL_SA_PASSWORD`.
 2. Скопіювати `task3/.env.example` у `task3/.env` і задати:
    - `JWT_SECRET` — щонайменше 32 символи, наприклад `py -c "import secrets; print(secrets.token_urlsafe(48))"`;
    - `DB_PASSWORD` — новий пароль для `task3_app`: від 8 символів, великі й малі літери та цифри, без лапок.
-3. Створити базу. З кореня репозиторію:
+
+### 2. База даних
+
+З кореня репозиторію:
 
 ```
 docker compose up -d --wait
@@ -70,27 +80,30 @@ sqlcmd -d Task3 -b -i /tmp/schema.sql
 
 `schema.sql` бере `DB_USER` і `DB_PASSWORD` зі змінних середовища, переданих через `--env-file`.
 
-## Запуск
+`docker compose down` видаляє контейнер разом із базою.
 
-З папки `task3` (PowerShell):
+### 3. Сервер
 
-```
+З папки `task3` (PowerShell, без активації venv):
+
+```powershell
 py -m venv venv
-venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-uvicorn app.main:app --reload
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\uvicorn.exe app.main:app --reload
 ```
 
-У Linux і macOS замість `py` — `python3`, активація: `source venv/bin/activate`.
+У Linux і macOS: `python3` замість `py`, `venv/bin/` замість `.\venv\Scripts\`, без `.exe`.
 
-## Перевірка у Swagger UI
+## Перевірка
+
+### Swagger UI
 
 1. Відкрити http://127.0.0.1:8000/docs.
 2. Натиснути Authorize, ввести `username` і `password` з таблиці вище, решту полів залишити порожніми.
 3. Виконати запит через Try it out. Для `user_a` запити до API №2 повертають 403.
 4. Щоб змінити користувача: Authorize, Logout і увійти знову.
 
-## Перевірка в PowerShell
+### PowerShell
 
 ```powershell
 $base = "http://127.0.0.1:8000"
@@ -121,7 +134,7 @@ Get-Status "/api1/accounts/abc" $a   # 422
 Invoke-RestMethod "$base/api1/accounts" -Headers @{ Authorization = "Bearer $a" }
 ```
 
-## Приклади запитів і відповідей (curl, bash)
+### curl (bash)
 
 ```bash
 curl -d "username=user_a" -d "password=usera123" http://127.0.0.1:8000/token
@@ -143,10 +156,24 @@ curl -H "Authorization: Bearer <JWT>" http://127.0.0.1:8000/api1/accounts
 | Без токена | `GET /api1/accounts` | 401 | `{"detail":"Not authenticated"}` |
 | Пошкоджений токен | `GET /api1/accounts` | 401 | `{"detail":"Недійсний або прострочений токен"}` |
 
-## Тести
+### Тести
 
-Тести працюють зі справжньою базою `Task3`, тому контейнер має бути запущений, а схема накочена.
+Тести працюють зі справжньою базою `Task3`, тому контейнер має бути запущений, а схема накочена. З папки `task3`:
 
+```powershell
+.\venv\Scripts\pytest.exe -v
 ```
-pytest -v
-```
+
+## Демонстрація роботи
+
+### Swagger UI: `user_a`, `GET /api1/accounts` — 200 OK
+
+![Swagger UI: user_a, GET /api1/accounts, 200 OK](screenshots/swagger_api1_200.png)
+
+### Swagger UI: `user_a`, `GET /api2/transfers` — 403 Forbidden
+
+![Swagger UI: user_a, GET /api2/transfers, 403 Forbidden](screenshots/swagger_api2_403.png)
+
+### Тести: 48 passed
+
+![pytest -v: 48 passed](screenshots/pytest_results.png)
