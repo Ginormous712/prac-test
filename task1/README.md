@@ -1,9 +1,14 @@
 # Завдання 1. Звіт за клієнтами
 
-Процедура `dbo.GetClientReport(@DateFrom date, @DateTo date)` повертає по одному рядку на клієнта та валюту: `ClientId`, `FullName`, `Currency`, `ActiveAccounts`, `TransactionCount`, `TotalAmount`.
+Процедура `dbo.GetClientReport(@DateFrom date, @DateTo date)` повертає клієнтів, які мають понад 10 успішних операцій за період. Один рядок на клієнта та валюту: `ClientId`, `FullName`, `Currency`, `ActiveAccounts`, `TransactionCount`, `TotalAmount`.
 
-- `schema.sql` — таблиці та тестові дані
-- `report.sql` — процедура
+## Структура
+
+| Шлях | Призначення |
+|---|---|
+| `schema.sql` | Таблиці та тестові дані |
+| `report.sql` | Процедура |
+| `tests.sql` | Перевірки меж періоду, порога та помилок |
 
 ## Логіка
 
@@ -11,7 +16,11 @@
 - Обидві дати періоду включно: `CreatedAt >= @DateFrom AND CreatedAt < @DateTo + 1 день`.
 - `COUNT(DISTINCT a.AccountId)` не дає JOIN з операціями дублювати кількість рахунків.
 - Клієнти відбираються окремим підзапитом із `HAVING COUNT(*) > 10`.
-- Якщо параметр дорівнює `NULL` або `@DateFrom > @DateTo`, процедура повертає помилку (50001, 50002).
+
+| Код помилки | Причина |
+|---|---|
+| 50001 | `@DateFrom` або `@DateTo` дорівнює `NULL` |
+| 50002 | `@DateFrom` пізніше за `@DateTo` |
 
 ## Припущення
 
@@ -25,19 +34,6 @@
 ## Запуск
 
 Потрібен MS SQL Server 2022, порожня база з рівнем сумісності 160 (`schema.sql` використовує `GENERATE_SERIES`).
-
-### Локальний sqlcmd
-
-З папки `task1`:
-
-```
-sqlcmd -S localhost -E -Q "CREATE DATABASE Task1"
-sqlcmd -S localhost -E -d Task1 -f 65001 -b -i schema.sql
-sqlcmd -S localhost -E -d Task1 -f 65001 -b -i report.sql
-sqlcmd -S localhost -E -d Task1 -Q "EXEC dbo.GetClientReport '2026-01-01', '2026-01-31'"
-```
-
-Для SQL-автентифікації замість `-E` вказати `-U <користувач>`; для самопідписаного сертифіката додати `-C`.
 
 ### Через Docker
 
@@ -59,9 +55,26 @@ sqlcmd -Q "CREATE DATABASE Task1"
 sqlcmd -d Task1 -b -i schema.sql
 sqlcmd -d Task1 -b -i report.sql
 sqlcmd -d Task1 -W -Q "EXEC dbo.GetClientReport '2026-01-01', '2026-01-31'"
+sqlcmd -d Task1 -b -W -i tests.sql
 ```
 
 `docker compose down` видаляє контейнер разом із базою.
+
+### Локальний sqlcmd
+
+З папки `task1`:
+
+```
+sqlcmd -S localhost -E -Q "CREATE DATABASE Task1"
+sqlcmd -S localhost -E -d Task1 -f 65001 -b -i schema.sql
+sqlcmd -S localhost -E -d Task1 -f 65001 -b -i report.sql
+sqlcmd -S localhost -E -d Task1 -W -Q "EXEC dbo.GetClientReport '2026-01-01', '2026-01-31'"
+sqlcmd -S localhost -E -d Task1 -f 65001 -b -W -i tests.sql
+```
+
+Для SQL-автентифікації замість `-E` вказати `-U <користувач>`; для самопідписаного сертифіката додати `-C`.
+
+## Перевірка
 
 ### Очікуваний результат
 
@@ -82,3 +95,17 @@ sqlcmd -d Task1 -W -Q "EXEC dbo.GetClientReport '2026-01-01', '2026-01-31'"
 | 13 | Клієнт 13 | USD | 1 | 3 | 75.00 |
 | 15 | Клієнт 15 | EUR | 1 | 2 | 120.00 |
 | 15 | Клієнт 15 | USD | 1 | 25 | 318.75 |
+
+### Тести
+
+`tests.sql` перевіряє процедуру на тестових даних зі `schema.sql` і не змінює їх. Для кожної перевірки виводиться `PASS` або `FAIL`; якщо є хоча б один `FAIL`, скрипт завершується помилкою 50100.
+
+## Демонстрація роботи
+
+### Результат виклику `dbo.GetClientReport`
+
+![Результат виклику dbo.GetClientReport](screenshots/report_result.png)
+
+### Тести
+
+![Результат виконання tests.sql](screenshots/tests_result.png)
